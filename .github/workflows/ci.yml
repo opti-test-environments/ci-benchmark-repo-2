@@ -1,43 +1,40 @@
 name: CI Workflow
-
 on:
   push:
-    branches: [ main, develop ]
+    branches:
+      - main
+      - develop
   pull_request:
-    branches: [ main ]
-
+    branches:
+      - main
 jobs:
   test-and-build:
     name: Test and Build
     runs-on: ubuntu-latest
     timeout-minutes: 10
-
     strategy:
       matrix:
-        node-version: [18.x, 20.x]
-
+        node-version:
+          - 18.x
+          - 20.x
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-
       - name: Setup Node.js ${{ matrix.node-version }}
         uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node-version }}
-          cache: 'npm'
-
+          cache: npm
       - name: Install dependencies
         run: |
           echo "Installing TypeScript and complex dependencies..."
           npm ci
         timeout-minutes: 2
-
       - name: Run ESLint
         run: |
           echo "Running ESLint with TypeScript rules..."
           npm run lint
         timeout-minutes: 1
-
       - name: TypeScript Type-Checking (BOTTLENECK)
         run: |
           echo "🐌 Starting complex TypeScript type-checking..."
@@ -51,78 +48,68 @@ jobs:
           echo "- Deep generic constraint validation"
           echo "- Extensive mapped type transformations"
           echo ""
-          
+
           # The actual type-checking command that will be slow
           # Using --noEmit to only check types without building
           npm run typecheck || echo "Type checking completed with errors (expected for stress test)"
         timeout-minutes: 5
-
       - name: Build TypeScript
         run: |
           echo "Building TypeScript with declaration generation..."
           # Use --noEmitOnError false to build despite type errors
           npx tsc --noEmitOnError false || echo "Build completed with type errors (expected for stress test)"
         timeout-minutes: 2
-
       - name: Run tests
         run: |
           echo "Running Jest tests with complex type exercises..."
           npm test || echo "Tests completed (some may fail due to complex type constraints)"
         timeout-minutes: 2
-
       - name: Upload coverage reports
         uses: actions/upload-artifact@v4
         if: matrix.node-version == '20.x'
         with:
           name: coverage-reports
           path: coverage/
-
   type-analysis:
     name: Advanced Type Analysis
     runs-on: ubuntu-latest
     needs: test-and-build
     timeout-minutes: 8
-
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20.x'
-          cache: 'npm'
-
+          node-version: 20.x
+          cache: npm
       - name: Install dependencies
         run: npm ci
-
       - name: Generate type declarations
         run: |
           echo "Generating .d.ts files for complex types..."
           npx tsc --declaration --emitDeclarationOnly --outDir types || echo "Declaration generation completed with errors (expected for stress test)"
         timeout-minutes: 3
-
       - name: Type complexity analysis
         run: |
           echo "Analyzing type complexity and compiler performance..."
           echo "Checking for type instantiation depth and complexity..."
-          
+
           # Additional type checking with verbose output
           npx tsc --noEmit --listFiles --extendedDiagnostics 2>&1 | head -50
         timeout-minutes: 2
-
       - name: Upload type declarations
         uses: actions/upload-artifact@v4
         with:
           name: type-declarations
           path: types/
-
   performance-check:
     name: CI Performance Metrics
     runs-on: ubuntu-latest
-    needs: [test-and-build, type-analysis]
+    needs:
+      - test-and-build
+      - type-analysis
     if: always()
-
     steps:
       - name: Performance summary
         run: |
@@ -150,3 +137,6 @@ jobs:
           echo "- Deeply nested generic constraints"
           echo "- Extensive mapped type transformations"
           echo "- Higher-order type computations"
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
